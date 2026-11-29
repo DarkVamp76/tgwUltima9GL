@@ -1772,10 +1772,20 @@ int u9gl_sheet_measure(int (*listed)(int texId), float lo[3], float hi[3], float
     return 1;
 }
 
-unsigned u9gl_casters(void (*fn)(void *ctx, unsigned first, unsigned count, unsigned glTex, int cutout),
-                      void *ctx)
+/* The runs that cast shadows, as indices into g_lastRuns. They depend only on the runs,
+   which change once a frame, and u9gl_casters() is walked many times a frame (box culling,
+   each sun map, the memory, the reflections), so the test is made once, when the runs are
+   filed, not on every walk. */
+static unsigned g_casterIdx[U9GL_MAX_RUNS];
+static unsigned g_casterN;
+static unsigned g_casterBfIdx[U9GL_BF_RUNS], g_casterBfTex[U9GL_BF_RUNS];
+static unsigned char g_casterBfCut[U9GL_BF_RUNS];
+static unsigned g_casterBfN;
+
+static void caster_list_build(void)
 {
-    unsigned i, n = 0;
+    unsigned i;
+    g_casterN = 0;
     for (i = 0; i < g_lastRunCount; i++) {
         const GlRun *r = &g_lastRuns[i];
         if (!r->count || !r->depthWrite || r->blendAdd || r->deferred == 2 || r->src == 34 ||
@@ -1784,10 +1794,9 @@ unsigned u9gl_casters(void (*fn)(void *ctx, unsigned first, unsigned count, unsi
             r->texId == U9TEX_WATER ||
             near_ui(r))
             continue;
-        g_casterAnim = r->anim;
-        fn(ctx, r->first, r->count, r->glTex, r->alphaTest || r->chroma);
-        n++;
+        g_casterIdx[g_casterN++] = i;
     }
+    g_casterBfN = 0;
     for (i = 0; i < g_lastBfRunCount; i++) {
         const GlRun *r = &g_lastBfRuns[i];
         unsigned tex = 0, j;
@@ -1800,8 +1809,26 @@ unsigned u9gl_casters(void (*fn)(void *ctx, unsigned first, unsigned count, unsi
         if (cut)
             for (j = 0; j < g_lastRunCount && !tex; j++)
                 if (g_lastRuns[j].texId == r->texId && g_lastRuns[j].texId2 == r->texId2) tex = g_lastRuns[j].glTex;
+        g_casterBfIdx[g_casterBfN] = i;
+        g_casterBfTex[g_casterBfN] = tex;
+        g_casterBfCut[g_casterBfN++] = (unsigned char)cut;
+    }
+}
+
+unsigned u9gl_casters(void (*fn)(void *ctx, unsigned first, unsigned count, unsigned glTex, int cutout),
+                      void *ctx)
+{
+    unsigned k, n = 0;
+    for (k = 0; k < g_casterN; k++) {
+        const GlRun *r = &g_lastRuns[g_casterIdx[k]];
         g_casterAnim = r->anim;
-        fn(ctx, r->first, r->count, tex, cut);
+        fn(ctx, r->first, r->count, r->glTex, r->alphaTest || r->chroma);
+        n++;
+    }
+    for (k = 0; k < g_casterBfN; k++) {
+        const GlRun *r = &g_lastBfRuns[g_casterBfIdx[k]];
+        g_casterAnim = r->anim;
+        fn(ctx, r->first, r->count, g_casterBfTex[k], g_casterBfCut[k]);
         n++;
     }
     g_casterAnim = 0;
@@ -2749,6 +2776,7 @@ void u9gl_flush_frame(unsigned engineW, unsigned engineH)
     g_lastBfTris = g_bfCount / 3;
     g_lastBfRunCount = g_bfRunCount;
     memcpy(g_lastBfRuns, g_bfRuns, g_bfRunCount * sizeof(GlRun));
+    caster_list_build();
     g_bfCount = g_bfRunCount = 0;
     u9gl_anim_draw_frame_end();
     g_u9Anim = 0;
@@ -2804,6 +2832,7 @@ void u9gl_discard_frame(void)
     g_lastBfTris = g_bfCount / 3;
     g_lastBfRunCount = g_bfRunCount;
     memcpy(g_lastBfRuns, g_bfRuns, g_bfRunCount * sizeof(GlRun));
+    caster_list_build();
     g_bfCount = g_bfRunCount = 0;
     u9gl_anim_draw_frame_end();
     g_u9Anim = 0;
