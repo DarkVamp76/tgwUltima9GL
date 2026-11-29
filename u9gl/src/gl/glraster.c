@@ -268,7 +268,9 @@ static void read_switches(void)
 
 static unsigned char to_byte(float v)
 {
-    int i = (int)(v + 0.5f);
+    /* lrintf compiles to a bare fistp; the (int) cast costs a control-word
+       round trip per call on the x87 FPU (32-bit build, no SSE). */
+    int i = (int)lrintf(v);
     if (i < 0)   i = 0;
     if (i > 255) i = 255;
     return (unsigned char)i;
