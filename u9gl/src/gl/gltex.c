@@ -539,6 +539,10 @@ unsigned u9log_frame(void);
 static unsigned short g_hashHead[U9GL_TEXHASH];
 static unsigned short g_hashNext[U9GL_TEXCACHE];
 static int            g_hashDirty = 1;
+static unsigned       g_texChanges;
+/* Moves whenever a texture object is made or removed, so state kept per GL texture name
+   (filters, wrap) can be dropped: a name may be handed out again with default state. */
+unsigned u9gl_tex_changes(void) { return g_texChanges; }
 
 static unsigned hash_of(int id, int id2, unsigned key)
 {
@@ -611,6 +615,7 @@ static int evict_one(void)
     g_cache[best] = g_cache[g_cacheCount - 1];
     g_cacheCount--;
     g_hashDirty = 1;
+    g_texChanges++;
     return 1;
 }
 
@@ -1764,6 +1769,7 @@ void u9gl_upload_pending(void)
                     g_cache[slot] = g_cache[g_cacheCount - 1];
                     g_cacheCount--;
                     g_hashDirty = 1;
+                    g_texChanges++;
                     refresh = 0;
                     slot = -1;
                 }
@@ -1860,6 +1866,7 @@ void u9gl_upload_pending(void)
                         g_texBytes += need;
                         e = g_cacheCount++;
                         g_hashDirty = 1;
+                        g_texChanges++;
                         g_uploads++;
                     }
                     g_cache[e].bytes      = need;
@@ -2076,6 +2083,7 @@ GLuint u9gl_texture_for(const void *renderer, const void *mat, int id, int id2,
         g_cache[g_cacheCount].overridden = (unsigned char)ovUsed;
         g_cacheCount++;
         g_hashDirty = 1;
+        g_texChanges++;
     }
     for (i = 0; i < g_pendCount; i++)
         if (g_pending[i].id == id && g_pending[i].id2 == id2 &&
