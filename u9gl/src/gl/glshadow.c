@@ -111,6 +111,9 @@ int      g_sunWalls = 1;
 float    g_sunChar = 24.0f;
 float    g_sunCharBlend = 0.6f;
 int      g_sunSteady = 1;
+int      g_sunEvery = 1;
+static unsigned g_sunSkipped, g_sunLastRebases, g_sunLastSteps;
+static int      g_sunLastSize, g_sunLastWanted;
 #define SUN_STEADY_DEG  3.0f
 #define SUN_STEADY_AWAY 2000.0f
 static float    g_sunPivot[3];
@@ -2141,7 +2144,7 @@ unsigned u9shadow_sun_steps(void)
 int u9shadow_build_sun(const U9FrameView *v, const float dir[3], U9SunMap *nearMap, U9SunMap *farMap)
 {
     float r[3], u[3], l[3], l0[3], pr[3], pu[3], pl[3], cam[3], o[3], lOld[3], reach;
-    int k, maps;
+    int k, maps, prevOld = g_oldMaps;
     g_oldMaps = 0;
     g_xMix = 1.0f;
     if (g_failed || !v || !v->valid) return 0;
@@ -2195,6 +2198,26 @@ int u9shadow_build_sun(const U9FrameView *v, const float dir[3], U9SunMap *nearM
     }
     sun_axes(l0, l, r, u, pr, pu, pl);
     cam[0] = v->m[3]; cam[1] = v->m[7]; cam[2] = v->m[11];
+
+    /* Draw the maps only every gl_sun_shadow_every-th frame. With the steady grid the maps
+       are fixed in the world and each carries its own centre, so the last ones stay valid
+       until the grid or the sun's step changes (a fade or a rebase always draws). What
+       moves - a walker's shadow, a creature - trails by a frame or two. */
+    if (g_sunEvery > 1 && g_sunSteady && g_frozenMaps &&
+        (g_xMix >= 1.0f || (prevOld > 0 && g_xSteps == g_sunLastSteps)) &&
+        g_sunRebases == g_sunLastRebases && g_sunLastSize == g_sunSize && g_sunLastWanted == maps &&
+        g_frozenMaps == maps && g_sunSkipped + 1 < (unsigned)g_sunEvery) {
+        g_sunSkipped++;
+        *nearMap = g_frozenNear;
+        if (maps == 2) *farMap = g_frozenFar;
+        if (g_xMix < 1.0f) g_oldMaps = prevOld;
+        return maps;
+    }
+    g_sunSkipped = 0;
+    g_sunLastSteps = g_xSteps;
+    g_sunLastRebases = g_sunRebases;
+    g_sunLastSize = g_sunSize;
+    g_sunLastWanted = maps;
 
     mem_tick(v);
     g_sunBuiltFrame = u9log_frame();
@@ -2323,6 +2346,9 @@ void u9shadow_init(void)
     if (g_sunChar > 200.0f) g_sunChar = 200.0f;
     g_sunCull         = u9cfg_int("gl_sun_shadow_cull", 1);
     g_sunStepMs       = u9cfg_int("gl_sun_shadow_step", 2000);
+    g_sunEvery        = u9cfg_int("gl_sun_shadow_every", 1);
+    if (g_sunEvery < 1) g_sunEvery = 1;
+    if (g_sunEvery > 4) g_sunEvery = 4;
     g_sunXfadeMs      = u9cfg_int("gl_sun_shadow_xfade", 1000);
     if (g_sunStepMs < 0) g_sunStepMs = 0;
     if (g_sunXfadeMs < 0) g_sunXfadeMs = 0;

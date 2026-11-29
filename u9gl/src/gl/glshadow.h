@@ -56,6 +56,7 @@ extern float    g_sunCharBlend;
 extern float    g_sunChar;
 extern int      g_sunWalls;
 extern int      g_sunSteady;
+extern int      g_sunEvery;
 extern int      g_sunFreeze;
 extern int      g_sunHold;
 extern int      g_sunSmooth;
