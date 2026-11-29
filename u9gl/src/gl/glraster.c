@@ -954,8 +954,21 @@ static float fogb_density(float w)
     if (w <= g_fogBw[0])  v = (float)g_fogBTable[0];
     else if (w >= g_fogBw[hi]) v = (float)g_fogBTable[hi];
     else {
-        while (hi - lo > 1) { mid = (lo + hi) / 2;
-                              if (w < g_fogBw[mid]) hi = mid; else lo = mid; }
+        /* g_fogBw has four points an octave (2^e, 2^e*8/7, *4/3, *8/5), so the index
+           follows from the float's exponent and at most three compares; the search
+           below stays for what that cannot place (NaN, out of range). */
+        union { float f; unsigned u; } bits;
+        unsigned ex;
+        bits.f = w;
+        ex = (bits.u >> 23) - 127u;
+        if (ex < 15u) {
+            const float *g = &g_fogBw[4u * ex];
+            lo = 4u * ex + (w >= g[1]) + (w >= g[2]) + (w >= g[3]);
+            hi = lo + 1u;
+        } else {
+            while (hi - lo > 1) { mid = (lo + hi) / 2;
+                                  if (w < g_fogBw[mid]) hi = mid; else lo = mid; }
+        }
         t = (w - g_fogBw[lo]) / (g_fogBw[hi] - g_fogBw[lo]);
         v = (float)g_fogBTable[lo] + t * ((float)g_fogBTable[hi] - (float)g_fogBTable[lo]);
     }
