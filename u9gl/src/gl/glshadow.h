@@ -2,7 +2,7 @@
 #define U9GL_GLSHADOW_H
 
 #include <windows.h>
-#include <GL/gl.h>
+#include "glapi.h"
 #include "glpost.h"
 
 typedef void (*U9CasterFn)(void *ctx, unsigned first, unsigned count, unsigned glTex, int cutout);

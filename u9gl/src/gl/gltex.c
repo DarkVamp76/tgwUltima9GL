@@ -1,5 +1,5 @@
 #include <windows.h>
-#include <GL/gl.h>
+#include "glapi.h"
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -1282,10 +1282,10 @@ static int tex_storage_ready(void)
             u9log_line("GLTEX glTexStorage2D disabled in config");
             return 0;
         }
-        g_texStorage = (TexStorage2DFn)(void *)wglGetProcAddress("glTexStorage2D");
+        g_texStorage = (TexStorage2DFn)(void *)u9gl_getproc("glTexStorage2D");
         ext = (const char *)glGetString(GL_EXTENSIONS);
         if (!g_texStorage && ext && strstr(ext, "GL_ARB_texture_storage"))
-            g_texStorage = (TexStorage2DFn)(void *)wglGetProcAddress("glTexStorage2DARB");
+            g_texStorage = (TexStorage2DFn)(void *)u9gl_getproc("glTexStorage2DARB");
         u9log_line("GLTEX glTexStorage2D %s - %s",
                    g_texStorage ? "present" : "MISSING",
                    g_texStorage ? "whole mip chain allocated in one call"

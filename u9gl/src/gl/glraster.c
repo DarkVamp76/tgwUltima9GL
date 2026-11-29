@@ -1,7 +1,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include <math.h>
-#include <GL/gl.h>
+#include "glapi.h"
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -2447,10 +2447,10 @@ void u9gl_flush_frame(unsigned engineW, unsigned engineH)
         if (!g_fogBProbed) {
             g_fogBProbed = 1;
             g_fogCoordPointer = (FogCoordPointerFn)(void *)
-                wglGetProcAddress("glFogCoordPointerEXT");
+                u9gl_getproc("glFogCoordPointerEXT");
             if (!g_fogCoordPointer)
                 g_fogCoordPointer = (FogCoordPointerFn)(void *)
-                    wglGetProcAddress("glFogCoordPointer");
+                    u9gl_getproc("glFogCoordPointer");
             u9log_line("GLFOG B fog-coord entry point %s",
                        g_fogCoordPointer ? "present - table fog available"
                                          : "MISSING - table fog stays off");

@@ -7,7 +7,7 @@
 #include "console.h"
 #include "snapmode.h"
 #include "keys.h"
-#include <GL/gl.h>
+#include "glapi.h"
 #include <stdint.h>
 
 #include "../../addresses.h"
