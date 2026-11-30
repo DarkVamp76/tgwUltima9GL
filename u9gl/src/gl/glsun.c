@@ -98,6 +98,23 @@ static void shadow_command(const char *v, void (*out)(const char *fmt, ...))
         g_sunWalls = v[7] == 'n';
         out(g_sunWalls ? "sun shadow walls on: a wall turned away from the sun fully shaded just past edge-on; one facing it shaded as squarely as it faces"
                        : "sun shadow walls off: walls graded as the ground, full only 20 degrees past edge-on (before 2026-10-30)");
+    } else if (!strncmp(v, "worldblend ", 11)) {
+        g_sunWorldBlend = (float)atoi(v + 11) / 100.0f;
+        if (g_sunWorldBlend < 0.0f) g_sunWorldBlend = 0.0f;
+        if (g_sunWorldBlend > 1.5f) g_sunWorldBlend = 1.5f;
+        out("sun shadow worldblend %d%%: rocks, hills and buildings darken over that wide a ramp past edge-on (0: the stock ramps)",
+            (int)(g_sunWorldBlend * 100.0f + 0.5f));
+    } else if (!strcmp(v, "world off") || !strncmp(v, "world ", 6)) {
+        static float s_lastWorld = 0.0f;
+        if (g_sunWorld > 0.0f) s_lastWorld = g_sunWorld;
+        if (!strcmp(v, "world off")) g_sunWorld = 0.0f;
+        else if (!strcmp(v, "world on")) g_sunWorld = s_lastWorld > 0.0f ? s_lastWorld : 48.0f;
+        else g_sunWorld = (float)atoi(v + 6);
+        if (g_sunWorld < 0.0f) g_sunWorld = 0.0f;
+        if (g_sunWorld > 200.0f) g_sunWorld = 200.0f;
+        if (g_sunWorld > 0.0f) out("sun shadow world %d: the facing-away shade blends across the world's triangles, a normal smoothed over %d units",
+                                   (int)g_sunWorld, (int)g_sunWorld);
+        else out("sun shadow world off: the world shaded triangle by triangle (before 2026-11-30)");
     } else if (!strncmp(v, "charblend ", 10)) {
         g_sunCharBlend = (float)atoi(v + 10) / 100.0f;
         if (g_sunCharBlend < 0.0f) g_sunCharBlend = 0.0f;
