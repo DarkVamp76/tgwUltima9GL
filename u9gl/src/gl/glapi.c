@@ -71,9 +71,21 @@ U9GlApi u9gl_api = {
     .Viewport = glViewport
 };
 
+U9GlApi u9gl_real;
+
+static void __attribute__((constructor)) real_init(void)
+{
+    u9gl_real = u9gl_api;
+}
+
+void *u9q_wrap_proc(void *real, const char *name);
+void u9q_acquire(void);
+
 void *u9gl_getproc(const char *name)
 {
-    INT_PTR p = (INT_PTR)wglGetProcAddress(name);
+    INT_PTR p;
+    u9q_acquire();           /* wglGetProcAddress needs the context on this thread */
+    p = (INT_PTR)wglGetProcAddress(name);
     if (p >= -1 && p <= 3) return NULL;
-    return (void *)p;
+    return u9q_wrap_proc((void *)p, name);
 }

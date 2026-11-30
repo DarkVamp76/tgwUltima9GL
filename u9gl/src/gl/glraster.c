@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "glapi.h"
+#include "glqueue.h"
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -89,7 +90,9 @@ typedef struct {
 
 #define U9GL_BF_VERTS   (64 * 1024 * 3)
 #define U9GL_BF_RUNS    2048
-static GlVert   g_verts[U9GL_MAX_VERTS + U9GL_BF_VERTS];
+static GlVert   g_vertsBuf[2][U9GL_MAX_VERTS + U9GL_BF_VERTS];
+static unsigned g_vcur;
+#define g_verts (g_vertsBuf[g_vcur])
 static unsigned g_count;
 static unsigned g_dropped;
 
@@ -2390,6 +2393,7 @@ void u9gl_flush_frame(unsigned engineW, unsigned engineH)
 
     g_view.valid = 0;
 
+    u9q_region(g_verts, sizeof g_vertsBuf[0]);
     read_switches();
     fog_report();
 
@@ -2663,6 +2667,7 @@ void u9gl_flush_frame(unsigned engineW, unsigned engineH)
                 static unsigned char keep[1024];
                 unsigned k, n = g_runs[i].count <= sizeof keep ? g_runs[i].count : 0;
                 GlVert *gv = &g_verts[g_runs[i].first];
+                if (gs != 100) u9q_stable_off();
                 if (gs != 100)
                     for (k = 0; k < n; k++) {
                         unsigned a = gv[k].rgba[3] * (unsigned)gs / 100u;
@@ -2673,6 +2678,7 @@ void u9gl_flush_frame(unsigned engineW, unsigned engineH)
                              (GLsizei)g_runs[i].count);
                 if (gs != 100)
                     for (k = 0; k < n; k++) gv[k].rgba[3] = keep[k];
+                if (gs != 100) u9q_stable_on();
             }
         }
         }
@@ -2854,6 +2860,17 @@ static void account_frame(void)
 
 unsigned u9gl_frame_additive_tris(void)  { return g_lastAddTris; }
 unsigned u9gl_frame_alphatest_tris(void) { return g_lastAlphaTestTris; }
+
+/* Called once per frame after everything that reads this frame's vertices (the post effects
+   build their shadows from them) and before the frame is sent to the worker: the worker reads
+   these vertices in place, so the next frame is written into the other array. */
+void u9gl_verts_next_frame(void)
+{
+    if (!u9q_recording()) return;   /* nothing reads the vertices in place: keep using one array */
+    u9q_region(NULL, 0);
+    u9q_wait_idle();
+    g_vcur ^= 1;
+}
 
 void u9gl_discard_frame(void)
 {

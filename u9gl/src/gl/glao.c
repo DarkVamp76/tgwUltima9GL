@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "glapi.h"
+#include "glqueue.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -533,7 +534,7 @@ void u9contact_command(const char *arg, void (*out)(const char *fmt, ...))
 
 void u9ao_release(void)
 {
-    if (g_loaded && !g_failed && wglGetCurrentContext()) {
+    if (g_loaded && !g_failed && u9q_have_context()) {
         delete_targets();
         if (g_prog) fDeleteProgram(g_prog);
         if (g_blurProg) fDeleteProgram(g_blurProg);

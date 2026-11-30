@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "glapi.h"
+#include "glqueue.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -817,7 +818,7 @@ void u9reflect_report(void (*out)(const char *fmt, ...))
 
 void u9reflect_release(void)
 {
-    if (g_loaded && !g_failed && wglGetCurrentContext()) {
+    if (g_loaded && !g_failed && u9q_have_context()) {
         delete_targets();
         if (g_prog) fDeleteProgram(g_prog);
     }

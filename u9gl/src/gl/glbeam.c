@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "glapi.h"
+#include "glqueue.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -834,7 +835,7 @@ void u9beam_command(const char *arg, void (*out)(const char *fmt, ...))
 
 void u9beam_release(void)
 {
-    if (g_loaded && !g_failed && wglGetCurrentContext()) {
+    if (g_loaded && !g_failed && u9q_have_context()) {
         delete_target();
         if (g_prog) fDeleteProgram(g_prog);
         if (g_sProg) fDeleteProgram(g_sProg);

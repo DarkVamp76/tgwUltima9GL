@@ -155,6 +155,7 @@ U9LOG_SRC="
     src/gl/glreflect.c
     src/gl/glaa.c
     src/gl/glapi.c
+    src/gl/glqueue.c
     src/gl/glshot.c
     src/gl/gleffects.c
     src/gl/glsun.c

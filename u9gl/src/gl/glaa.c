@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "glapi.h"
+#include "glqueue.h"
 #include <stdlib.h>
 #include <string.h>
 #include "../diag/log.h"
@@ -792,7 +793,7 @@ void u9aa_report(void)
 
 void u9aa_release(void)
 {
-    if (g_loaded && !g_failed && wglGetCurrentContext()) {
+    if (g_loaded && !g_failed && u9q_have_context()) {
         delete_target();
         delete_hist();
         if (g_prog) fDeleteProgram(g_prog);

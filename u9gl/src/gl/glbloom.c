@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "glapi.h"
+#include "glqueue.h"
 #include "../diag/log.h"
 #include "metrics.h"
 #include "glbloom.h"
@@ -308,7 +309,7 @@ unsigned u9bloom_run(unsigned src, int w, int h, int scale)
 
 void u9bloom_release(void)
 {
-    if (g_loaded && !g_failed && wglGetCurrentContext()) {
+    if (g_loaded && !g_failed && u9q_have_context()) {
         delete_levels();
         if (g_down) fDeleteProgram(g_down);
         if (g_up) fDeleteProgram(g_up);

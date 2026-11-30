@@ -78,7 +78,8 @@ typedef struct {
     __typeof__(glViewport) *Viewport;
 } U9GlApi;
 
-extern U9GlApi u9gl_api;
+extern U9GlApi u9gl_api;   /* what the code calls; the recorder may swap entries */
+extern U9GlApi u9gl_real;  /* always the real functions */
 
 /* wglGetProcAddress, with the "not there" answers (0, 1, 2, 3, -1) turned into NULL. */
 void *u9gl_getproc(const char *name);
