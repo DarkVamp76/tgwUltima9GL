@@ -214,7 +214,10 @@ public sealed class FanPatchTests
         CollectionAssert.AreEqual(new[] { "Valor" }, result.Partial.Single().FloatingShrines.ToArray());
         Assert.AreEqual(1, result.Unreadable);
 
-        File.WriteAllBytes(Path.Combine(runtime, "nonfixed.9"), StockMap());
+        string map9 = Path.Combine(runtime, "nonfixed.9");
+        DateTime before = File.GetLastWriteTimeUtc(map9);
+        File.WriteAllBytes(map9, StockMap());
+        File.SetLastWriteTimeUtc(map9, before.AddSeconds(2));
         var stock = FanPatch.CheckSaves(save, runtime);
         Assert.IsFalse(stock.PatchInstalled);
         Assert.AreEqual(0, stock.Partial.Count, "nothing to miss on a stock install");
