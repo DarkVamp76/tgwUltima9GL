@@ -11,6 +11,7 @@
 #include "gleffects.h"
 
 int u9console_current_map(void);
+int u9avatar_position(int *x, int *y, int *z);
 
 #define FX_TEXTURES   512
 #define FX_GROUPS     48
@@ -255,12 +256,23 @@ typedef struct {
     int      tex;
     double   fs[3], fc[3];
     unsigned fn;
+    float    anchor[3];
+    DWORD    still;
+    int      settled;
+    int      byAvatar;
 } Fire;
 
 static int      g_fireOn = -1, g_fireStr = 100, g_fireDunStr = 100, g_fireRange = 500;
 static int      g_fireTex[FIRE_TEX_MAX], g_nFireTex;
 static int      g_sootTex[FIRE_TEX_MAX], g_nSootTex, g_soot = 0;
+#define GLOW_STILL      120.0f
+#define GLOW_GONE_MS    3000u
+#define GLOW_AVATAR_R   150.0f
+#define GLOW_AVATAR_LO  (-100.0f)
+#define GLOW_AVATAR_HI  300.0f
 static int      g_glowTex[FIRE_TEX_MAX], g_nGlowTex, g_glowOn = 1, g_glowStr = 100, g_glowRange = 600;
+static int      g_glowSettleMs = 5000;
+static unsigned g_glowSettled, g_glowDropped, g_glowByAvatar;
 static int      g_gainTex[FIRE_TEX_MAX], g_nGainTex, g_glowGain = 100;
 static Fire     g_fire[FIRE_MAX];
 static int      g_nFire, g_fireMap = -1;
@@ -295,9 +307,11 @@ static void fire_settings(void)
     g_nFireTex = id_list(s, g_fireTex);
     g_nSootTex = id_list(u9cfg_str("gl_fire_soot_textures", "6080,3077,7240"), g_sootTex);
     g_glowOn   = u9cfg_int("gl_glow_light", 1);
-    g_nGlowTex = id_list(u9cfg_str("gl_glow_light_textures", "3078,3130"), g_glowTex);
+    g_nGlowTex = id_list(u9cfg_str("gl_glow_light_textures", "3078,3130,6429"), g_glowTex);
     g_glowStr   = u9cfg_int("gl_glow_light_strength", 100);
     g_glowRange = u9cfg_int("gl_glow_light_range", 600);
+    g_glowSettleMs = u9cfg_int("gl_glow_light_settle_ms", 5000);
+    if (g_glowSettleMs < 0) g_glowSettleMs = 0;
     g_nGainTex  = id_list(u9cfg_str("gl_glow_gain_textures", "6413,6414"), g_gainTex);
     g_glowGain  = u9cfg_int("gl_glow_gain", 100);
 }
@@ -398,11 +412,25 @@ static void fire_run(void *ctx, const U9EffectRun *r)
             for (k = 0; k < 3; k++) g_fire[f].p[k] = m[k];
             g_fire[f].born = u9time_now();
             g_fire[f].tex = r->texId;
+            for (k = 0; k < 3; k++) g_fire[f].anchor[k] = m[k];
+            g_fire[f].still = g_fire[f].born;
+            if (glow_texture(r->texId)) {
+                int ax, ay, az;
+                if (u9avatar_position(&ax, &ay, &az)) {
+                    float dx = m[0] - (float)ax, dy = m[1] - (float)ay, dz = m[2] - (float)az;
+                    if (dx * dx + dy * dy < GLOW_AVATAR_R * GLOW_AVATAR_R && dz > GLOW_AVATAR_LO &&
+                        dz < GLOW_AVATAR_HI) {
+                        g_fire[f].byAvatar = 1;
+                        g_glowByAvatar++;
+                    }
+                }
+            }
             g_fireLearnt++;
             if (g_fireLines < FIRE_NEW_LINES) {
                 g_fireLines++;
-                u9log_line("GLFX fire %d learnt on map %d at %.0f,%.0f,%.0f from tex %d", f, g_fireMap,
-                           (double)m[0], (double)m[1], (double)m[2], r->texId);
+                u9log_line("GLFX fire %d learnt on map %d at %.0f,%.0f,%.0f from tex %d%s", f, g_fireMap,
+                           (double)m[0], (double)m[1], (double)m[2], r->texId,
+                           g_fire[f].byAvatar ? " (glow on the Avatar: a spell's, never kept)" : "");
             }
         }
         for (k = 0; k < 3; k++) { g_fire[f].fs[k] += m[k]; g_fire[f].fc[k] += col[k]; }
@@ -443,7 +471,38 @@ static void fire_learn(const U9FrameView *v)
             F->tris = F->fn;
             F->fn = 0;
             for (k = 0; k < 3; k++) F->fs[k] = F->fc[k] = 0.0;
-        } else if (glow_texture(F->tex) || u9glpost_dome_tex(F->tex)) {
+            if (glow_texture(F->tex) && !u9glpost_dome_tex(F->tex)) {
+                float dx = F->p[0] - F->anchor[0], dy = F->p[1] - F->anchor[1], dz = F->p[2] - F->anchor[2];
+                float lim = F->settled ? FIRE_R : GLOW_STILL;
+                if (F->byAvatar) {
+                    int ax, ay, az;
+                    if (u9avatar_position(&ax, &ay, &az)) {
+                        float ex = F->p[0] - (float)ax, ey = F->p[1] - (float)ay;
+                        if (ex * ex + ey * ey > 4.0f * GLOW_AVATAR_R * GLOW_AVATAR_R &&
+                            dx * dx + dy * dy + dz * dz <= GLOW_STILL * GLOW_STILL) {
+                            F->byAvatar = 0;
+                            F->still = now;
+                        }
+                    }
+                }
+                if (dx * dx + dy * dy + dz * dz > lim * lim) {
+                    for (k = 0; k < 3; k++) F->anchor[k] = F->p[k];
+                    F->still = now;
+                    F->settled = 0;
+                } else if (!F->settled && !F->byAvatar && now - F->still >= (DWORD)g_glowSettleMs) {
+                    F->settled = 1;
+                    g_glowSettled++;
+                    if (g_fireLines < FIRE_NEW_LINES) {
+                        g_fireLines++;
+                        u9log_line("GLFX glow %d settled on map %d at %.0f,%.0f,%.0f (tex %d): kept for the visit",
+                                   i, g_fireMap, (double)F->p[0], (double)F->p[1], (double)F->p[2], F->tex);
+                    }
+                }
+            }
+        } else if (u9glpost_dome_tex(F->tex) || (glow_texture(F->tex) && F->settled)) {
+        } else if (glow_texture(F->tex) && now - F->seen > GLOW_GONE_MS) {
+            F->used = 0;
+            g_glowDropped++;
         } else if (now - F->seen > FIRE_FORGET_MS && on_screen(v, F->p)) {
             if (tests < FIRE_TESTS && u9glpost_point_covered(v, F->p, FIRE_COVER) == 1) {
                 F->seen = now;
@@ -536,7 +595,7 @@ void u9fx_fire_command(const char *arg, void (*out)(const char *fmt, ...))
 
 void u9fx_glow_command(const char *arg, void (*out)(const char *fmt, ...))
 {
-    int i, known = 0;
+    int i, known = 0, settled = 0;
     fire_settings();
     while (arg && *arg == ' ') arg++;
     if (!arg) arg = "";
@@ -556,10 +615,17 @@ void u9fx_glow_command(const char *arg, void (*out)(const char *fmt, ...))
     if (g_glowGain > 1000) g_glowGain = 1000;
     if (*arg) u9log_line("GLFX glow: '%s' - %s, strength %d%%, range %d, gain %d%%", arg, g_glowOn ? "on" : "off",
                          g_glowStr, g_glowRange, g_glowGain);
-    for (i = 0; i < g_nFire; i++) known += g_fire[i].used && glow_texture(g_fire[i].tex);
-    out("glow lights %s: %d known on map %d; strength %d%%, range %d; textures %d listed (gl_glow_light_textures);"
-        " faint glows x%d%% (%d gl_glow_gain_textures)",
-        g_glowOn ? "on" : "off", known, g_fireMap, g_glowStr, g_glowRange, g_nGlowTex, g_glowGain, g_nGainTex);
+    for (i = 0; i < g_nFire; i++) {
+        if (!g_fire[i].used || !glow_texture(g_fire[i].tex)) continue;
+        known++;
+        settled += g_fire[i].settled;
+    }
+    out("glow lights %s: %d known on map %d (%d settled, kept for the visit); strength %d%%, range %d;"
+        " textures %d listed (gl_glow_light_textures); faint glows x%d%% (%d gl_glow_gain_textures)",
+        g_glowOn ? "on" : "off", known, g_fireMap, settled, g_glowStr, g_glowRange, g_nGlowTex, g_glowGain,
+        g_nGainTex);
+    out("  this session: %u settled after %d ms still, %u dropped unsettled, %u first drawn on the Avatar",
+        g_glowSettled, g_glowSettleMs, g_glowDropped, g_glowByAvatar);
 }
 
 #define RUNE_MAX 16
@@ -1259,6 +1325,10 @@ void u9fx_report(void)
                    " while hidden; %u over the table's %d; at most %u lit in a frame; strength %d%%, dungeon %d%%,"
                    " range %d", g_fireLearnt, g_fireForgot, g_fireHidden, g_fireFull, FIRE_MAX, g_fireLitMax,
                    g_fireStr, g_fireDunStr, g_fireRange);
+    if (g_glowOn > 0)
+        u9log_line("GLFX glow lights: %u settled (kept for the visit after %d ms still), %u dropped unsettled,"
+                   " %u first drawn on the Avatar (never kept)", g_glowSettled, g_glowSettleMs, g_glowDropped,
+                   g_glowByAvatar);
     if (g_on <= 0 || !g_nTex) return;
     u9log_line("GLFX census: %d effect textures over %u post frames, %u read back%s", g_nTex, g_frame, g_reads,
                g_dropped ? " - TABLE FULL, some not counted" : "");

@@ -256,7 +256,7 @@ static GLint  g_uSunPR, g_uSunPU, g_uSunPL;
 static GLint  g_uSun2, g_uSun2C, g_uSun2K;
 static GLint  g_uSunX, g_uSunO, g_uSunO2, g_uSunOR, g_uSunOU, g_uSunOL;
 static GLint  g_uSunOPR, g_uSunOPU, g_uSunOPL, g_uSunOC, g_uSunO2C, g_uSunOK, g_uSunO2K;
-static GLint  g_uSunFade, g_uSunBias, g_uSunSlope, g_uSunSmooth, g_uSunWalls, g_uSunChar, g_uSunCharBlend;
+static GLint  g_uSunFade, g_uSunBias, g_uSunSlope, g_uSunSmooth, g_uSunWalls, g_uSunChar, g_uSunCharBlend, g_uSunWorld, g_uSunWorldBlend;
 static unsigned g_sunFrames;
 static int    g_glowView;
 static void   night_grade(void);
@@ -510,9 +510,11 @@ static const char *const k_fragment =
     "}\n"
     "uniform float u_sunChar;\n"
     "uniform float u_sunCharBlend;\n"
-    "vec3 char_normal(vec2 uvq, vec2 pq, vec3 relq, vec3 Nq, float upp) {\n"
+    "uniform float u_sunWorld;\n"
+    "uniform float u_sunWorldBlend;\n"
+    "vec3 char_normal(vec2 uvq, vec2 pq, vec3 relq, vec3 Nq, float upp, float radq, bool charq) {\n"
     "    vec3 acc = 0.5 * Nq;\n"
-    "    float rmax = clamp(u_sunChar / max(upp, 1e-3), 1.5, 32.0);\n"
+    "    float rmax = clamp(radq / max(upp, 1e-3), 1.5, 32.0);\n"
     "    float lim = 1.5 * rmax * 0.25 * upp + 1.5;\n"
     "    bool aR = true, aL = true, aU = true, aD = true;\n"
     "    vec3 pR = relq, pL = relq, pU = relq, pD = relq;\n"
@@ -522,10 +524,10 @@ static const char *const k_fragment =
     "        vec2 tx = vec2(r / u_surf.x, 0.0), ty = vec2(0.0, r / u_surf.y);\n"
     "        vec3 qR = rel_at(uvq + tx, pq + dx), qL = rel_at(uvq - tx, pq - dx);\n"
     "        vec3 qU = rel_at(uvq + ty, pq + dy), qD = rel_at(uvq - ty, pq - dy);\n"
-    "        aR = aR && texture2D(u_exact, uvq + tx).g > 0.5 && length(qR - pR) < lim;\n"
-    "        aL = aL && texture2D(u_exact, uvq - tx).g > 0.5 && length(qL - pL) < lim;\n"
-    "        aU = aU && texture2D(u_exact, uvq + ty).g > 0.5 && length(qU - pU) < lim;\n"
-    "        aD = aD && texture2D(u_exact, uvq - ty).g > 0.5 && length(qD - pD) < lim;\n"
+    "        aR = aR && (texture2D(u_exact, uvq + tx).g > 0.5) == charq && length(qR - pR) < lim;\n"
+    "        aL = aL && (texture2D(u_exact, uvq - tx).g > 0.5) == charq && length(qL - pL) < lim;\n"
+    "        aU = aU && (texture2D(u_exact, uvq + ty).g > 0.5) == charq && length(qU - pU) < lim;\n"
+    "        aD = aD && (texture2D(u_exact, uvq - ty).g > 0.5) == charq && length(qD - pD) < lim;\n"
     "        if (aR) pR = qR;\n"
     "        if (aL) pL = qL;\n"
     "        if (aU) pU = qU;\n"
@@ -948,7 +950,8 @@ static const char *const k_fragment =
     "    vec3 N = normalize(cross(sx, sy));\n"
     "    vec3 Nsun = N;\n"
     "    bool charPx = u_sunChar > 0.0 && u_haveExact != 0 && d < 1.0 && texture2D(u_exact, uv).g > 0.5;\n"
-    "    if (charPx) Nsun = char_normal(uv, p, rel, N, abs(w * u_engine.x / (u_vp.z * u_proj.x)));\n"
+    "    if (charPx) Nsun = char_normal(uv, p, rel, N, abs(w * u_engine.x / (u_vp.z * u_proj.x)), u_sunChar, true);\n"
+    "    bool worldSm = false;\n"
     "    float charShade = -1.0;\n"
     "    bool solid = d < 1.0 && w > 16.0 && p.x >= 0.0 && p.y >= 0.0 && p.x < u_vp.z && p.y < u_vp.w;\n"
     "    if (u_night.w >= 0.0 && solid) {\n"
@@ -979,6 +982,10 @@ static const char *const k_fragment =
     "    float sunCast = 0.0;\n"
     "    bool sunFar = u_sunFade.y > u_sunFade.x && length(world - eyeP) >= u_sunFade.y;\n"
     "    if ((u_sunMode.x > 0.5 || u_sunMode.y > 0.5) && solid && !sunFar) {\n"
+    "        if (!charPx && u_sunWorld > 0.0 && u_haveExact != 0) {\n"
+    "            Nsun = char_normal(uv, p, rel, N, abs(w * u_engine.x / (u_vp.z * u_proj.x)), u_sunWorld, false);\n"
+    "            worldSm = true;\n"
+    "        }\n"
     "        vec3 Ns = Nsun;\n"
     "        if (dot(Ns, vec3(u_m0.w, u_m1.w, u_m2.w) - world) < 0.0) Ns = -Ns;\n"
     "        vec3 Ps = world + Ns * 4.0;\n"
@@ -1006,6 +1013,11 @@ static const char *const k_fragment =
     "                float soft = smoothstep(-u_sunCharBlend * 0.33, u_sunCharBlend, -ndl) * near;\n"
     "                amount = sunV >= 0.0 ? max(amount, soft) : max(soft, sunCast);\n"
     "                charShade = soft;\n"
+    "            }\n"
+    "            if (worldSm && u_sunWorldBlend > 0.0 && !roomShade) {\n"
+    "                float soft = smoothstep(-u_sunWorldBlend * 0.33, u_sunWorldBlend, -ndl) * near;\n"
+    "                float hard = sunV >= 0.0 ? 1.0 - sunV : sunAway;\n"
+    "                amount = sunV >= 0.0 ? max(amount, soft) : max(min(hard, soft), sunCast);\n"
     "            }\n"
     "            vec3 e = min(texture2D(u_glow, uv).rgb, c);\n"
     "            c = (c - e) * (1.0 - u_sunK.w * amount) + e;\n"
@@ -1414,6 +1426,8 @@ static int make_program(void)
     g_uSunSlope  = fGetUniformLocation(g_prog, "u_sunSlope");
     g_uSunWalls  = fGetUniformLocation(g_prog, "u_sunWalls");
     g_uSunChar   = fGetUniformLocation(g_prog, "u_sunChar");
+    g_uSunWorld  = fGetUniformLocation(g_prog, "u_sunWorld");
+    g_uSunWorldBlend = fGetUniformLocation(g_prog, "u_sunWorldBlend");
     g_uSunCharBlend = fGetUniformLocation(g_prog, "u_sunCharBlend");
     g_uSunSmooth = fGetUniformLocation(g_prog, "u_sunSmooth");
     return 1;
@@ -3454,6 +3468,8 @@ void u9glpost_end(int surfW, int surfH)
                 fUniform1i(g_uSunWalls, g_sunWalls);
                 fUniform1f(g_uSunChar, g_sunChar);
                 fUniform1f(g_uSunCharBlend, g_sunChar > 0.0f ? g_sunCharBlend : 0.0f);
+                fUniform1f(g_uSunWorld, g_sunWorld);
+                fUniform1f(g_uSunWorldBlend, g_sunWorld > 0.0f ? g_sunWorldBlend : 0.0f);
                 fUniform1i(g_uSunSmooth, g_sunSmooth);
                 {
                     U9SunMap om, om2;

@@ -110,6 +110,8 @@ int      g_sunSlopeOcc = 1;
 int      g_sunWalls = 1;
 float    g_sunChar = 24.0f;
 float    g_sunCharBlend = 0.6f;
+float    g_sunWorld = 48.0f;
+float    g_sunWorldBlend = 0.3f;
 int      g_sunSteady = 1;
 #define SUN_STEADY_DEG  3.0f
 #define SUN_STEADY_AWAY 2000.0f
@@ -2329,6 +2331,12 @@ void u9shadow_init(void)
     if (g_sunCharBlend > 1.5f) g_sunCharBlend = 1.5f;
     if (g_sunChar < 0.0f) g_sunChar = 0.0f;
     if (g_sunChar > 200.0f) g_sunChar = 200.0f;
+    g_sunWorld        = (float)u9cfg_int("gl_sun_shadow_world_smooth", 48);
+    g_sunWorldBlend   = (float)u9cfg_int("gl_sun_shadow_world_blend", 30) / 100.0f;
+    if (g_sunWorld < 0.0f) g_sunWorld = 0.0f;
+    if (g_sunWorld > 200.0f) g_sunWorld = 200.0f;
+    if (g_sunWorldBlend < 0.0f) g_sunWorldBlend = 0.0f;
+    if (g_sunWorldBlend > 1.5f) g_sunWorldBlend = 1.5f;
     g_sunCull         = u9cfg_int("gl_sun_shadow_cull", 1);
     g_sunStepMs       = u9cfg_int("gl_sun_shadow_step", 2000);
     g_sunXfadeMs      = u9cfg_int("gl_sun_shadow_xfade", 1000);

@@ -2,6 +2,13 @@
 
 What changed in each release, for players. Settings named here are in the U9GL launcher.
 
+## 0.6.4 (2026-11-30)
+
+- **Sun shadow options updated.**
+- **Britain's museum lights and the lighthouse lamp light their surroundings again.**
+- **Fixed: spells left a light behind.** Each cast added another light where it was cast,
+  until you loaded a save or changed map.
+
 ## 0.6.3 (2026-11-28)
 
 - **Your own name in the Dialogue Patch.** Grandor's Dialogue Patch has people call the Avatar
