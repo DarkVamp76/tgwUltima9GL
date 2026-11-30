@@ -559,6 +559,7 @@ typedef struct {
     int      noFixture;
     int      sunMap;
     float    sc[3], spr[3], spu[3], shalf, cam[2], castReach2;
+    unsigned pFirst, pCount;   /* plain runs next to each other are drawn as one */
 } DrawCtx;
 static unsigned char g_skip[MAX_SKIP];
 static unsigned      g_part[MAX_SKIP][2];
@@ -775,6 +776,17 @@ static int sun_box_wanted(const DrawCtx *c, const float *lo, const float *hi)
     return !(out[0] || out[1] || out[2] || out[3]);
 }
 
+/* The depth maps do not care how the triangles are cut into runs: runs without an alpha test
+   that lie next to each other in the vertex array are drawn with one call. */
+static void draw_flush(DrawCtx *c)
+{
+    if (!c->pCount) return;
+    fUniform1i(uCutout, 0);
+    glDrawArrays(GL_TRIANGLES, (GLint)c->pFirst, (GLsizei)c->pCount);
+    c->tris += c->pCount / 3;
+    c->pCount = 0;
+}
+
 static void draw_run(void *ctx, unsigned first, unsigned count, unsigned glTex, int cutout)
 {
     DrawCtx *c = (DrawCtx *)ctx;
@@ -797,6 +809,14 @@ static void draw_run(void *ctx, unsigned first, unsigned count, unsigned glTex, 
         if (d2 > c->reach * c->reach || ahead < 4.0f) { c->culled++; return; }
     }
     c->drawn++;
+    if (!cut && !part) {
+        if (c->pCount && c->pFirst + c->pCount == first) { c->pCount += count; return; }
+        draw_flush(c);
+        c->pFirst = first;
+        c->pCount = count;
+        return;
+    }
+    draw_flush(c);
     fUniform1i(uCutout, cut);
     if (cut) glBindTexture(GL_TEXTURE_2D, glTex);
     if (part) {
@@ -902,6 +922,7 @@ GLuint u9shadow_build(const U9FrameView *v, const float pos[3], float reach, int
         fUniform3f(uFm, M[f][0], M[f][1], M[f][2]);
         SC_MARK(U9SC_IN_SWITCH);
         u9gl_casters(draw_run, &ctx);
+        draw_flush(&ctx);
         SC_MARK(U9SC_IN_RUNS);
         if (memTris) lamp_mem_draw(f);
         SC_MARK(U9SC_IN_MEM);
@@ -1421,11 +1442,25 @@ static void mem_render(void)
     fUniform1i(uMode, 3);
     glVertexPointer(3, GL_FLOAT, 0, g_memBetween ? g_memVtxB : g_memVtx);
     glTexCoordPointer(2, GL_FLOAT, 0, g_memBetween ? g_memTcB : g_memTc);
-    for (r = 0; r < g_memRuns; r++) {
-        if (start[r + 1] == start[r]) continue;
-        fUniform1i(uCutout, g_memRunCut[r]);
-        if (g_memRunCut[r]) glBindTexture(GL_TEXTURE_2D, g_memRunTex[r]);
-        glDrawArrays(GL_TRIANGLES, start[r] * 3, (start[r + 1] - start[r]) * 3);
+    {
+        int pf = 0, pc = 0;   /* plain runs next to each other are drawn as one */
+        for (r = 0; r < g_memRuns; r++) {
+            if (start[r + 1] == start[r]) continue;
+            if (!g_memRunCut[r]) {
+                if (pc && pf + pc == start[r] * 3) pc += (start[r + 1] - start[r]) * 3;
+                else {
+                    if (pc) { fUniform1i(uCutout, 0); glDrawArrays(GL_TRIANGLES, pf, pc); }
+                    pf = start[r] * 3;
+                    pc = (start[r + 1] - start[r]) * 3;
+                }
+                continue;
+            }
+            if (pc) { fUniform1i(uCutout, 0); glDrawArrays(GL_TRIANGLES, pf, pc); pc = 0; }
+            fUniform1i(uCutout, 1);
+            glBindTexture(GL_TEXTURE_2D, g_memRunTex[r]);
+            glDrawArrays(GL_TRIANGLES, start[r] * 3, (start[r + 1] - start[r]) * 3);
+        }
+        if (pc) { fUniform1i(uCutout, 0); glDrawArrays(GL_TRIANGLES, pf, pc); }
     }
 }
 
@@ -2065,7 +2100,7 @@ static int draw_sun_map(const U9FrameView *v, int i, const float r[3], const flo
         float r = g_sunFadeTo + SUN_MEM_SHADOW_REACH;
         ctx.castReach2 = r * r;
     }
-    if (g_sunMemory != 2) u9gl_casters(draw_run, &ctx);
+    if (g_sunMemory != 2) { u9gl_casters(draw_run, &ctx); draw_flush(&ctx); }
     g_sunRunsDrawn[i & 1] = ctx.drawn;
     g_sunRunsCulled[i & 1] = ctx.culled;
     if (g_sunMemory) mem_render();
@@ -2290,6 +2325,7 @@ void u9shadow_draw_view(const U9FrameView *v, int surfW, int surfH)
     fUniform4f(uTop, v->m[3], v->m[7], 1024.0f, v->m[11]);
     memset(&ctx, 0, sizeof ctx);
     u9gl_casters(draw_run, &ctx);
+    draw_flush(&ctx);
     end_casters();
     {
         glDisable(GL_DEPTH_TEST);
